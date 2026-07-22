@@ -525,9 +525,9 @@ class KnowledgeSubstrate:
                 "animated": data.get("relation") == "resolves_to" or data.get("relation") == "non_compliant",
                 "data": data,
                 "style": {
-                    "stroke": "#E24B4B" if data.get("relation") == "non_compliant" 
-                             else "#33C9C9" if data.get("relation") == "resolves_to" 
-                             else "#8A97A8",
+                    "stroke": "#C05C5C" if data.get("relation") == "non_compliant" 
+                             else "#D4AF37" if data.get("relation") == "resolves_to" 
+                             else "#A8A096",
                     "strokeWidth": 2 if data.get("relation") == "resolves_to" else 1.5
                 }
             })
@@ -541,26 +541,37 @@ class KnowledgeSubstrate:
 
         try:
             query_vector = self.get_embedding(query)
-            search_results = self.qdrant.search(
-                collection_name="assetmind_chunks",
-                query_vector=query_vector,
-                limit=5
-            )
-            
-            results = []
-            for hit in search_results:
-                payload = hit.payload
-                results.append({
-                    "id": payload.get("document_id", payload.get("id")),
-                    "type": payload.get("type", "document"),
-                    "title": payload.get("title", "Untitled Chunks"),
-                    "category": payload.get("category", "General"),
-                    "score": hit.score,
-                    "summary": payload.get("text", ""),
-                    "provenance": payload.get("provenance", {"doc": payload.get("document_id"), "page": 1, "bbox": "[0,0,0,0]"}),
-                    "highlights": [payload.get("text", "")[:150] + "..."]
-                })
-            return results
+            import requests
+            url = f"{self.qdrant_url}/collections/assetmind_chunks/points/search"
+            headers = {
+                "api-key": self.qdrant_api_key,
+                "Content-Type": "application/json"
+            }
+            payload = {
+                "vector": query_vector,
+                "limit": 5,
+                "with_payload": True
+            }
+            res = requests.post(url, json=payload, headers=headers)
+            if res.status_code == 200:
+                search_results = res.json().get("result", [])
+                results = []
+                for hit in search_results:
+                    payload = hit.get("payload", {})
+                    results.append({
+                        "id": payload.get("document_id", payload.get("id")),
+                        "type": payload.get("type", "document"),
+                        "title": payload.get("title", "Untitled Chunks"),
+                        "category": payload.get("category", "General"),
+                        "score": hit.get("score", 0.0),
+                        "summary": payload.get("text", ""),
+                        "provenance": payload.get("provenance", {"doc": payload.get("document_id"), "page": 1, "bbox": "[0,0,0,0]"}),
+                        "highlights": [payload.get("text", "")[:150] + "..."]
+                    })
+                return results
+            else:
+                print(f"Qdrant REST API search returned status {res.status_code}: {res.text}")
+                return self.mock_search(query)
         except Exception as e:
             print(f"Qdrant search failed: {e}. Falling back to mock search.")
             return self.mock_search(query)

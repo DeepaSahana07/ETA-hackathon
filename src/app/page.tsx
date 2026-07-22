@@ -221,18 +221,18 @@ export default function Dashboard() {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={mttrData}>
-                  <XAxis dataKey="month" stroke="#8A97A8" fontSize={11} fontFamily="monospace" />
-                  <YAxis stroke="#8A97A8" fontSize={11} fontFamily="monospace" />
+                  <XAxis dataKey="month" stroke="#A8A096" fontSize={11} fontFamily="monospace" />
+                  <YAxis stroke="#A8A096" fontSize={11} fontFamily="monospace" />
                   <Tooltip
-                    contentStyle={{ backgroundColor: "#111823", borderColor: "#232D3B", color: "#E8EDF2" }}
-                    labelStyle={{ color: "#F2A93B", fontFamily: "monospace" }}
+                    contentStyle={{ backgroundColor: "#352B24", borderColor: "#3E352F", color: "#FAF8F5" }}
+                    labelStyle={{ color: "#D4AF37", fontFamily: "monospace" }}
                   />
                   <Line
                     type="monotone"
                     dataKey="mttr"
-                    stroke="#33C9C9"
+                    stroke="#8FBC8F"
                     strokeWidth={3}
-                    dot={{ fill: "#33C9C9", r: 4 }}
+                    dot={{ fill: "#8FBC8F", r: 4 }}
                     activeDot={{ r: 6 }}
                   />
                 </LineChart>

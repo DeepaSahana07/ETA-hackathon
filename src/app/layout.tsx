@@ -1,22 +1,12 @@
 import type { Metadata } from "next";
-import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
+import { EB_Garamond } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
-import Sidebar from "@/components/Sidebar";
-import Header from "@/components/Header";
+import Navbar from "@/components/Navbar";
+import BrandHeader from "@/components/BrandHeader";
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
-
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
+const ebGaramond = EB_Garamond({
+  variable: "--font-garamond",
   subsets: ["latin"],
 });
 
@@ -33,18 +23,15 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} h-full dark`}
+      className={`${ebGaramond.variable} h-full`}
     >
-      <body className="min-h-full bg-background text-foreground font-sans antialiased flex flex-row overflow-hidden">
+      <body className="h-screen bg-background text-foreground font-sans antialiased flex flex-col overflow-hidden">
         <AppProvider>
-          {/* Main Layout Container */}
-          <Sidebar />
-          <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-            <Header />
-            <main className="flex-1 overflow-y-auto p-6">
-              {children}
-            </main>
-          </div>
+          <BrandHeader />
+          <Navbar />
+          <main className="flex-1 overflow-y-auto p-6">
+            {children}
+          </main>
         </AppProvider>
       </body>
     </html>

@@ -23,27 +23,27 @@ function CustomNode({ data }: { data: NodeData }) {
 
   if (nodeType === "document") {
     borderStyle = "border-border hover:border-muted";
-    bgStyle = "bg-[#111823]";
+    bgStyle = "bg-[#231B18]";
     Icon = FileText;
     iconColor = "text-muted-foreground";
   } else if (nodeType === "asset") {
     borderStyle = "border-primary/50 hover:border-primary bg-primary/5";
-    bgStyle = "bg-[#1C201A]";
+    bgStyle = "bg-[#2B251B]";
     Icon = Wrench;
     iconColor = "text-primary";
   } else if (nodeType === "variant") {
     borderStyle = "border-secondary/50 hover:border-secondary bg-secondary/5";
-    bgStyle = "bg-[#102226]";
+    bgStyle = "bg-[#202920]";
     Icon = HelpCircle;
     iconColor = "text-secondary";
   } else if (nodeType === "regulation") {
     borderStyle = "border-destructive/40 hover:border-destructive bg-destructive/5";
-    bgStyle = "bg-[#251A1D]";
+    bgStyle = "bg-[#2D1F1F]";
     Icon = ShieldAlert;
     iconColor = "text-destructive";
   } else if (nodeType === "incident") {
     borderStyle = "border-destructive/60 hover:border-destructive bg-destructive/10 animate-pulse";
-    bgStyle = "bg-[#2A1719]";
+    bgStyle = "bg-[#351B1B]";
     Icon = AlertOctagon;
     iconColor = "text-destructive";
   }

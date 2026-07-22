@@ -223,7 +223,7 @@ export default function Copilot() {
   };
 
   return (
-    <div className="flex gap-6 h-[calc(100vh-88px)] max-w-7xl mx-auto overflow-hidden">
+    <div className="flex gap-6 h-full max-w-7xl mx-auto overflow-hidden">
       {/* Left Area: Chat Window */}
       <div className="flex-1 bg-card border border-border rounded flex flex-col overflow-hidden h-full">
         {/* Chat Header */}

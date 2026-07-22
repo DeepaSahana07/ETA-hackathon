@@ -1,27 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0B0F14;
-  --foreground: #E8EDF2;
-  --card: #111823;
-  --card-foreground: #E8EDF2;
-  --popover: #111823;
-  --popover-foreground: #E8EDF2;
-  --primary: #F2A93B;
-  --primary-foreground: #0B0F14;
-  --secondary: #33C9C9;
-  --secondary-foreground: #0B0F14;
-  --muted: #8A97A8;
-  --muted-foreground: #8A97A8;
-  --accent: #1A2432;
-  --accent-foreground: #E8EDF2;
-  --destructive: #E24B4B;
-  --destructive-foreground: #E8EDF2;
-  --border: #232D3B;
-  --input: #1C2635;
-  --ring: #F2A93B;
-  --success: #3FBF7F;
-  --success-foreground: #0B0F14;
+  --background: #2C221E;
+  --foreground: #FAF8F5;
+  --card: #49362e;
+  --card-foreground: #FAF8F5;
+  --popover: #352B24;
+  --popover-foreground: #FAF8F5;
+  --primary: #D4AF37;
+  --primary-foreground: #2C221E;
+  --secondary: #8FBC8F;
+  --secondary-foreground: #2C221E;
+  --muted: #ffffff;
+  --muted-foreground: #ffffff;
+  --accent: #3E352F;
+  --accent-foreground: #FAF8F5;
+  --destructive: #C05C5C;
+  --destructive-foreground: #FAF8F5;
+  --border: #3E352F;
+  --input: #231B18;
+  --ring: #D4AF37;
+  --success: #8FBC8F;
+  --success-foreground: #2C221E;
 }
 
 @theme inline {
@@ -47,15 +47,20 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-heading: var(--font-space-grotesk), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), monospace;
+  --font-sans: var(--font-garamond), "EB Garamond", Garamond, serif;
+  --font-heading: var(--font-garamond), "EB Garamond", Garamond, serif;
+  --font-mono: var(--font-garamond), "EB Garamond", Garamond, serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  font-size: 15px !important;
+}
+
+body, p, .text-xs, .text-sm, .text-base {
+  font-size: 15px !important;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -72,12 +77,12 @@ code, pre, .mono-text {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B0F14;
+  background: #2C221E;
 }
 ::-webkit-scrollbar-thumb {
-  background: #232D3B;
+  background: #3E352F;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #33C9C9;
+  background: #D4AF37;
 }

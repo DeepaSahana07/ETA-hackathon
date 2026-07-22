@@ -88,12 +88,12 @@ export default function GraphExplorer() {
         { id: "e-3", source: "SOP-PMP-START.json", target: "variant-sop", label: "contains", animated: false },
         { id: "e-4", source: "INS-2026-04.json", target: "variant-ins", label: "contains", animated: false },
         { id: "e-5", source: "OISD-STD-118.json", target: "OISD-STD-118-C4.2", label: "defines", animated: false },
-        { id: "e-6", source: "variant-pid", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#33C9C9", strokeWidth: 2 } },
-        { id: "e-7", source: "variant-sap", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#33C9C9", strokeWidth: 2 } },
-        { id: "e-8", source: "variant-sop", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#33C9C9", strokeWidth: 2 } },
-        { id: "e-9", source: "variant-ins", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#33C9C9", strokeWidth: 2 } },
-        { id: "e-10", source: "SOP-PMP-START.json", target: "OISD-STD-118-C4.2", label: "non_compliant", animated: true, style: { stroke: "#E24B4B", strokeWidth: 1.5 } },
-        { id: "e-11", source: "INCIDENT-2019-A114", target: "PMP-101", label: "history_match", animated: false, style: { stroke: "#8A97A8" } }
+        { id: "e-6", source: "variant-pid", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#D4AF37", strokeWidth: 2 } },
+        { id: "e-7", source: "variant-sap", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#D4AF37", strokeWidth: 2 } },
+        { id: "e-8", source: "variant-sop", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#D4AF37", strokeWidth: 2 } },
+        { id: "e-9", source: "variant-ins", target: "PMP-101", label: "resolves_to", animated: true, style: { stroke: "#D4AF37", strokeWidth: 2 } },
+        { id: "e-10", source: "SOP-PMP-START.json", target: "OISD-STD-118-C4.2", label: "non_compliant", animated: true, style: { stroke: "#C05C5C", strokeWidth: 1.5 } },
+        { id: "e-11", source: "INCIDENT-2019-A114", target: "PMP-101", label: "history_match", animated: false, style: { stroke: "#A8A096" } }
       ];
 
       setRawNodes(mockNodes);
@@ -180,7 +180,7 @@ export default function GraphExplorer() {
   };
 
   return (
-    <div className="flex gap-6 h-[calc(100vh-88px)] max-w-7xl mx-auto overflow-hidden">
+    <div className="flex gap-6 h-full max-w-7xl mx-auto overflow-hidden">
       {/* Graph Area */}
       <div className="flex-1 bg-card border border-border rounded flex flex-col overflow-hidden relative h-full">
         {/* Controls Overlay */}
@@ -249,7 +249,7 @@ export default function GraphExplorer() {
             maxZoom={1.5}
           >
             <Controls className="!bg-background !border-border !text-foreground !fill-foreground" />
-            <Background color="#1A2432" gap={16} size={1} />
+            <Background color="#3E352F" gap={16} size={1} />
           </ReactFlow>
         </div>
       </div>
