@@ -5,3 +5,7 @@ pydantic
 qdrant-client
 anthropic
 python-multipart
+neo4j
+python-dotenv
+google-generativeai
+openai

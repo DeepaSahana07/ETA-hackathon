@@ -1,14 +1,238 @@
 import networkx as nx
 import re
+import os
 from typing import List, Dict, Any, Optional
+from neo4j import GraphDatabase
+from qdrant_client import QdrantClient
+import google.generativeai as genai
+import dotenv
+
+# Load .env file
+dotenv.load_dotenv()
 
 class KnowledgeSubstrate:
     def __init__(self):
         self.graph = nx.DiGraph()
         self.documents = {}
+        
+        # Load environment credentials
+        self.neo4j_uri = os.getenv("NEO4J_URI")
+        self.neo4j_username = os.getenv("NEO4J_USERNAME", "neo4j")
+        self.neo4j_password = os.getenv("NEO4J_PASSWORD")
+        self.qdrant_url = os.getenv("QDRANT_URL")
+        self.qdrant_api_key = os.getenv("QDRANT_API_KEY")
+        self.gemini_api_key = os.getenv("GEMINI_API_KEY")
+
+        # Programmatic correction of common Neo4j username typo (e.g. DB ID)
+        if self.neo4j_username == "7ed2ca37":
+            self.neo4j_username = "neo4j"
+
+        # Initialize clients
+        self.use_neo4j = False
+        self.use_qdrant = False
+        self.use_gemini = False
+
+        # Configure Gemini
+        if self.gemini_api_key:
+            try:
+                genai.configure(api_key=self.gemini_api_key)
+                self.use_gemini = True
+                print("Gemini API configured successfully.")
+            except Exception as e:
+                print(f"Error configuring Gemini API: {e}")
+
+        # Connect to Qdrant Cloud
+        if self.qdrant_url and self.qdrant_api_key:
+            try:
+                # Force port 443 and prefer_grpc=False to bypass blocked 6333/6334 ports in cloud env
+                self.qdrant = QdrantClient(
+                    url=self.qdrant_url, 
+                    port=443, 
+                    prefer_grpc=False, 
+                    api_key=self.qdrant_api_key
+                )
+                
+                # Check / Create collection
+                collections = self.qdrant.get_collections().collections
+                collection_names = [c.name for c in collections]
+                if "assetmind_chunks" not in collection_names:
+                    from qdrant_client.models import Distance, VectorParams
+                    self.qdrant.create_collection(
+                        collection_name="assetmind_chunks",
+                        vectors_config=VectorParams(size=3072, distance=Distance.COSINE)
+                    )
+                self.use_qdrant = True
+                print("Connected to Qdrant Cloud successfully.")
+            except Exception as e:
+                print(f"Qdrant connection failed: {e}. Falling back to mock vectors.")
+
+        # Connect to Neo4j AuraDB (with graceful in-memory NetworkX fallback)
+        if self.neo4j_uri and self.neo4j_password:
+            try:
+                # If network blocks port 7687, this will raise ServiceUnavailable
+                self.neo4j_driver = GraphDatabase.driver(
+                    self.neo4j_uri, 
+                    auth=(self.neo4j_username, self.neo4j_password)
+                )
+                self.neo4j_driver.verify_connectivity()
+                self.use_neo4j = True
+                print("Connected to Neo4j AuraDB successfully.")
+            except Exception as e:
+                print(f"Neo4j AuraDB connection failed: {e}. Falling back to in-memory NetworkX database.")
+
         self.initialize_mock_data()
 
+    def run_cypher(self, query: str, parameters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """Helper to run a Cypher query on Neo4j if available."""
+        if not self.use_neo4j:
+            return []
+        try:
+            with self.neo4j_driver.session() as session:
+                result = session.run(query, parameters or {})
+                return [dict(record) for record in result]
+        except Exception as e:
+            print(f"Neo4j Cypher query failed: {e}")
+            return []
+
+    def get_embedding(self, text: str) -> List[float]:
+        """Fetch vector embedding using Gemini API."""
+        if not self.use_gemini:
+            return [0.0] * 3072
+        try:
+            result = genai.embed_content(
+                model="models/gemini-embedding-2",
+                content=text,
+                task_type="retrieval_document"
+            )
+            return result['embedding']
+        except Exception as e:
+            print(f"Error getting embedding: {e}")
+            return [0.0] * 3072
+
+    def sync_node_to_neo4j(self, node_id: str, data: Dict[str, Any]):
+        """Synchronize node creation to Neo4j AuraDB."""
+        if not self.use_neo4j:
+            return
+        
+        query = """
+        MERGE (n:Entity {id: $node_id})
+        SET n.label = $label,
+            n.type = $type,
+            n.status = $status,
+            n.confidence = $confidence,
+            n.location = $location,
+            n.criticality = $criticality,
+            n.doc_type = $doc_type,
+            n.date = $date,
+            n.text = $text,
+            n.source = $source,
+            n.page = $page,
+            n.bbox = $bbox
+        """
+        params = {
+            "node_id": node_id,
+            "label": data.get("label", ""),
+            "type": data.get("type", "unknown"),
+            "status": data.get("status", "normal"),
+            "confidence": float(data.get("confidence", 1.0)),
+            "location": data.get("location", ""),
+            "criticality": data.get("criticality", ""),
+            "doc_type": data.get("doc_type", ""),
+            "date": data.get("date", ""),
+            "text": data.get("text", ""),
+            "source": data.get("source", ""),
+            "page": int(data.get("page", 1)) if data.get("page") is not None else None,
+            "bbox": str(data.get("bbox", ""))
+        }
+        
+        # Give specific node labels based on type
+        node_type = data.get("type", "Entity").capitalize()
+        if node_type in ["Asset", "Document", "Variant", "Regulation", "Incident"]:
+            query = query.replace("MERGE (n:Entity {id: $node_id})", f"MERGE (n:{node_type} {{id: $node_id}})")
+        
+        self.run_cypher(query, params)
+
+    def sync_edge_to_neo4j(self, u: str, v: str, u_type: str, v_type: str, data: Dict[str, Any]):
+        """Synchronize relationship creation to Neo4j AuraDB."""
+        if not self.use_neo4j:
+            return
+        
+        rel = data.get("relation", "LINKS_TO").upper().replace("-", "_")
+        u_label = u_type.capitalize() if u_type else "Entity"
+        v_label = v_type.capitalize() if v_type else "Entity"
+        
+        query = f"""
+        MATCH (u:{u_label} {{id: $u_id}})
+        MATCH (v:{v_label} {{id: $v_id}})
+        MERGE (u)-[r:{rel}]->(v)
+        SET r.confidence = $confidence,
+            r.source = $source,
+            r.page = $page,
+            r.bbox = $bbox,
+            r.gap_severity = $gap_severity,
+            r.reason = $reason
+        """
+        params = {
+            "u_id": u,
+            "v_id": v,
+            "confidence": float(data.get("confidence", 1.0)),
+            "source": data.get("source", ""),
+            "page": int(data.get("page", 1)) if data.get("page") is not None else None,
+            "bbox": str(data.get("bbox", "")),
+            "gap_severity": data.get("gap_severity", ""),
+            "reason": data.get("reason", "")
+        }
+        self.run_cypher(query, params)
+
+    def sync_to_qdrant(self, chunk_id: str, text: str, payload: Dict[str, Any]):
+        """Upload embedded chunk to Qdrant Cloud."""
+        if not self.use_qdrant:
+            return
+        try:
+            embedding = self.get_embedding(text)
+            from qdrant_client.models import PointStruct
+            import uuid
+            # Generate deterministic UUID from chunk name
+            point_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, chunk_id))
+            self.qdrant.upsert(
+                collection_name="assetmind_chunks",
+                points=[
+                    PointStruct(
+                        id=point_id,
+                        vector=embedding,
+                        payload={
+                            "text": text,
+                            **payload
+                        }
+                    )
+                ]
+            )
+        except Exception as e:
+            print(f"Error syncing to Qdrant Cloud: {e}")
+
+    def add_node(self, node_id: str, **kwargs):
+        """Unified method to add node to in-memory Graph and Neo4j."""
+        self.graph.add_node(node_id, **kwargs)
+        if self.use_neo4j:
+            self.sync_node_to_neo4j(node_id, kwargs)
+
+    def add_edge(self, u: str, v: str, **kwargs):
+        """Unified method to add edge to in-memory Graph and Neo4j."""
+        self.graph.add_edge(u, v, **kwargs)
+        if self.use_neo4j:
+            u_type = self.graph.nodes[u].get("type", "Entity")
+            v_type = self.graph.nodes[v].get("type", "Entity")
+            self.sync_edge_to_neo4j(u, v, u_type, v_type, kwargs)
+
     def initialize_mock_data(self):
+        # Clean Neo4j DB first if active to start fresh
+        if self.use_neo4j:
+            try:
+                self.run_cypher("MATCH (n) DETACH DELETE n")
+                print("Neo4j database cleared for fresh seeding.")
+            except Exception as e:
+                print(f"Could not clear Neo4j DB: {e}")
+
         # 1. Register Mock Documents with metadata
         self.documents = {
             "PID-101-FW.json": {
@@ -62,7 +286,7 @@ class KnowledgeSubstrate:
         }
 
         # 2. Add Core Asset Node (Resolved Asset)
-        self.graph.add_node(
+        self.add_node(
             "PMP-101",
             type="asset",
             label="Feedwater Pump A101 (Primary)",
@@ -76,7 +300,7 @@ class KnowledgeSubstrate:
 
         # 3. Add Document Nodes
         for doc_id, meta in self.documents.items():
-            self.graph.add_node(
+            self.add_node(
                 doc_id,
                 type="document",
                 label=meta["title"],
@@ -126,7 +350,7 @@ class KnowledgeSubstrate:
         ]
 
         for v in variants:
-            self.graph.add_node(
+            self.add_node(
                 v["id"],
                 type="variant",
                 label=v["label"],
@@ -137,7 +361,7 @@ class KnowledgeSubstrate:
                 text=v["text"]
             )
             # Edge from Variant to Core Asset (represents Entity Linkage)
-            self.graph.add_edge(
+            self.add_edge(
                 v["id"],
                 "PMP-101",
                 relation="resolves_to",
@@ -147,7 +371,7 @@ class KnowledgeSubstrate:
                 bbox=v["bbox"]
             )
             # Edge from Document to Variant (represents Extraction Source)
-            self.graph.add_edge(
+            self.add_edge(
                 v["source"],
                 v["id"],
                 relation="contains_entity",
@@ -158,7 +382,7 @@ class KnowledgeSubstrate:
             )
 
         # 5. Add Compliance Standard Nodes & Links
-        self.graph.add_node(
+        self.add_node(
             "OISD-STD-118-C4.2",
             type="regulation",
             label="OISD-STD-118 Section 4.2: Pump Isolation Requirements",
@@ -166,7 +390,7 @@ class KnowledgeSubstrate:
             doc_source="OISD-STD-118.json",
             confidence=1.0
         )
-        self.graph.add_edge(
+        self.add_edge(
             "OISD-STD-118.json",
             "OISD-STD-118-C4.2",
             relation="defines_clause",
@@ -177,7 +401,7 @@ class KnowledgeSubstrate:
         )
 
         # Compliance Gap link (SOP fails to comply with Clause 4.2 due to single isolation valve)
-        self.graph.add_edge(
+        self.add_edge(
             "SOP-PMP-START.json",
             "OISD-STD-118-C4.2",
             relation="non_compliant",
@@ -190,7 +414,7 @@ class KnowledgeSubstrate:
         )
 
         # 6. Add Incident/Lessons Learned Nodes
-        self.graph.add_node(
+        self.add_node(
             "INCIDENT-2019-A114",
             type="incident",
             label="2019 Feedwater Rotor Shear Failure #A-114",
@@ -200,7 +424,7 @@ class KnowledgeSubstrate:
         )
 
         # Link historical incident to asset type
-        self.graph.add_edge(
+        self.add_edge(
             "INCIDENT-2019-A114",
             "PMP-101",
             relation="failure_history_match",
@@ -209,6 +433,38 @@ class KnowledgeSubstrate:
             page=1,
             bbox="[0,0,0,0]"
         )
+
+        # 7. Seed Qdrant Cloud if empty
+        if self.use_qdrant:
+            try:
+                count = self.qdrant.get_collection(collection_name="assetmind_chunks").points_count
+                if count == 0:
+                    print("Seeding Qdrant Cloud with mock data...")
+                    for doc_id, meta in self.documents.items():
+                        self.sync_to_qdrant(
+                            chunk_id=doc_id,
+                            text=f"{meta['title']}: {meta['summary']}",
+                            payload={
+                                "document_id": doc_id,
+                                "type": "document",
+                                "title": meta["title"],
+                                "category": meta["type"],
+                                "provenance": {"doc": doc_id, "page": 1, "bbox": "[50, 50, 400, 200]"}
+                            }
+                        )
+                    self.sync_to_qdrant(
+                        chunk_id="PMP-101",
+                        text="Feedwater Pump A101 (Primary). Critical boiler feedwater delivery pump located at Building 3, East Wall. Currently marked DEGRADED due to cascading bearing vibrations.",
+                        payload={
+                            "document_id": "PMP-101",
+                            "type": "asset",
+                            "title": "Feedwater Pump A101 (Primary)",
+                            "category": "Physical Asset",
+                            "provenance": {"doc": "PID-101-FW.json", "page": 1, "bbox": "[120, 45, 240, 90]"}
+                        }
+                    )
+            except Exception as e:
+                print(f"Error seeding Qdrant: {e}")
 
     def get_graph_data(self) -> Dict[str, Any]:
         """Format the graph for React Flow visualization."""
@@ -279,7 +535,38 @@ class KnowledgeSubstrate:
         return {"nodes": nodes, "edges": edges}
 
     def search_substrate(self, query: str) -> List[Dict[str, Any]]:
-        """Simulate vector + keyword search index."""
+        """Perform hybrid vector search on Qdrant Cloud or fallback to keyword match."""
+        if not self.use_qdrant:
+            return self.mock_search(query)
+
+        try:
+            query_vector = self.get_embedding(query)
+            search_results = self.qdrant.search(
+                collection_name="assetmind_chunks",
+                query_vector=query_vector,
+                limit=5
+            )
+            
+            results = []
+            for hit in search_results:
+                payload = hit.payload
+                results.append({
+                    "id": payload.get("document_id", payload.get("id")),
+                    "type": payload.get("type", "document"),
+                    "title": payload.get("title", "Untitled Chunks"),
+                    "category": payload.get("category", "General"),
+                    "score": hit.score,
+                    "summary": payload.get("text", ""),
+                    "provenance": payload.get("provenance", {"doc": payload.get("document_id"), "page": 1, "bbox": "[0,0,0,0]"}),
+                    "highlights": [payload.get("text", "")[:150] + "..."]
+                })
+            return results
+        except Exception as e:
+            print(f"Qdrant search failed: {e}. Falling back to mock search.")
+            return self.mock_search(query)
+
+    def mock_search(self, query: str) -> List[Dict[str, Any]]:
+        """Fallback keyword and rule-based search engine."""
         query_lc = query.lower()
         results = []
 
@@ -288,11 +575,9 @@ class KnowledgeSubstrate:
             score = 0.0
             highlights = []
             
-            # Simple keyword matching scoring
             if any(k in doc_id.lower() or k in meta["title"].lower() or k in meta["summary"].lower() 
                    for k in query_lc.split()):
                 score += 0.5
-                # Match specific terms
                 if "vibration" in query_lc and "vibration" in meta["summary"].lower():
                     score += 0.4
                     highlights.append("vibration spike on bearings exceeding 8.2 mm/s")
@@ -328,13 +613,11 @@ class KnowledgeSubstrate:
                 "highlights": ["Located at Building 3, East Wall", "SAP: Functional Location 1000-PMP-A101"]
             })
 
-        # Sort by score descending
         results.sort(key=lambda x: x["score"], reverse=True)
         return results
 
     def add_human_feedback(self, validation_id: str, corrected_tag: str):
-        """Simulate retraining step by adding human-in-the-loop validation."""
-        # Find which variant node it was
+        """Update confidence to 100% and rename the node upon human input validation."""
         variant_node_map = {
             "val-1": "variant-sop",
             "val-2": "variant-sap",
@@ -343,11 +626,28 @@ class KnowledgeSubstrate:
         
         node_id = variant_node_map.get(validation_id)
         if node_id and self.graph.has_node(node_id):
-            # Increase confidence to 100% since human corrected it!
             self.graph.nodes[node_id]["confidence"] = 1.0
             self.graph.nodes[node_id]["label"] = corrected_tag
             
-            # Update edge confidence
+            # Sync to Neo4j if active
+            if self.use_neo4j:
+                try:
+                    # Update Variant node confidence
+                    query = """
+                    MATCH (v:Variant {id: $node_id})
+                    SET v.confidence = 1.0, v.label = $corrected_tag
+                    """
+                    self.run_cypher(query, {"node_id": node_id, "corrected_tag": corrected_tag})
+                    
+                    # Update edge confidence
+                    query_edge = """
+                    MATCH (v:Variant {id: $node_id})-[r:RESOLVES_TO]->(a:Asset)
+                    SET r.confidence = 1.0
+                    """
+                    self.run_cypher(query_edge, {"node_id": node_id})
+                except Exception as e:
+                    print(f"Error syncing human feedback to Neo4j: {e}")
+
             if self.graph.has_edge(node_id, "PMP-101"):
                 self.graph.edges[node_id, "PMP-101"]["confidence"] = 1.0
                 
