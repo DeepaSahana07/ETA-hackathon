@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+networkx
+pydantic
+qdrant-client
+anthropic
+python-multipart
