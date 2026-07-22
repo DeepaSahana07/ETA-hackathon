@@ -12,8 +12,6 @@ import {
   FileCheck,
   ShieldAlert,
   UploadCloud,
-  Cpu,
-  RefreshCw,
 } from "lucide-react";
 
 export default function Sidebar() {
@@ -85,41 +83,6 @@ export default function Sidebar() {
         })}
       </nav>
 
-      {/* Simulated Learning Counter */}
-      <div className="p-4 border-t border-border bg-background/30">
-        <div className="flex flex-col gap-2 p-3 rounded bg-accent/40 border border-border/60">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-muted">
-              Continuous Loop
-            </span>
-            <RefreshCw className="w-3 h-3 text-secondary animate-spin-slow" />
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-mono font-bold text-success">
-              +{modelImprovements}
-            </span>
-            <span className="text-[10px] text-muted">corrections logged</span>
-          </div>
-          <p className="text-[10px] text-muted-foreground leading-tight">
-            Human-validated entity links fed back to simulation substrate.
-          </p>
-        </div>
-      </div>
-
-      {/* System Architecture Page Link */}
-      <div className="p-4 border-t border-border">
-        <Link
-          href="/architecture"
-          className={`flex items-center gap-3 px-3 py-2 rounded text-xs font-mono transition-colors ${
-            pathname === "/architecture"
-              ? "text-primary bg-accent"
-              : "text-muted hover:text-foreground hover:bg-accent/40"
-          }`}
-        >
-          <Cpu className="w-3.5 h-3.5" />
-          <span>[SYSTEM ARCHITECTURE]</span>
-        </Link>
-      </div>
     </aside>
   );
 }
